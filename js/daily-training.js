@@ -402,21 +402,67 @@
     if(jp) jp.textContent = phrase.jp;
   }
 
+  let activeSpeech = null;
+  let speechTimer = null;
+
+  function audioState(state,message = ""){
+    const button = document.getElementById("dailyPhraseSpeak");
+    const status = document.getElementById("dailyPhraseAudioStatus");
+    const labels = {ready:"🔊 英語を聞く",starting:"音声を準備中…",playing:"♪ 音声再生中…",done:"↻ もう一度聞く",error:"↻ 再生をやり直す"};
+    if(button){
+      button.dataset.audioState = state;
+      button.textContent = labels[state];
+      button.disabled = state === "starting" || state === "playing";
+    }
+    if(status){status.textContent = message;status.hidden = !message;}
+  }
+
   function speakPhrase(){
-    if(!context?.phrase || !("speechSynthesis" in window)){
+    if(activeSpeech) return;
+    const synth = window.speechSynthesis;
+    if(!context?.phrase?.en || !synth || typeof window.SpeechSynthesisUtterance !== "function"){
+      audioState("error","音声合成を利用できません。Safariや端末の音声設定をご確認ください。");
       return;
     }
-
-    const settings = typeof window.getAppSettings === "function"
-      ? window.getAppSettings()
-      : {speechRate:0.9};
-    const utterance = new SpeechSynthesisUtterance(context.phrase.en);
-    utterance.lang = "en-US";
-    utterance.rate = Number(settings.speechRate) || 0.9;
-    utterance.pitch = 1;
-
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(utterance);
+    let utterance;
+    const finish = (state,message = "") => {
+      if(activeSpeech !== utterance) return;
+      clearTimeout(speechTimer);
+      activeSpeech = null;
+      audioState(state,message);
+    };
+    try{
+      const settings = typeof window.getAppSettings === "function" ? window.getAppSettings() : {speechRate:0.9};
+      utterance = new window.SpeechSynthesisUtterance(context.phrase.en);
+      utterance.lang = "en-US";
+      utterance.rate = Number(settings.speechRate) || 0.9;
+      utterance.pitch = 1;
+      const voices = synth.getVoices();
+      const voice = voices.find(v => v.lang.toLowerCase() === "en-us") || voices.find(v => /^en(?:-|$)/i.test(v.lang));
+      if(voice){utterance.voice = voice;utterance.lang = voice.lang;}
+      activeSpeech = utterance;
+      audioState("starting");
+      const timeout = () => {
+        if(activeSpeech !== utterance) return;
+        finish("error","音声の応答がありません。音量や端末の音声設定をご確認ください。");
+        synth.cancel();
+      };
+      utterance.onstart = () => {
+        if(activeSpeech !== utterance) return;
+        clearTimeout(speechTimer);
+        audioState("playing");
+        speechTimer = setTimeout(timeout,30000);
+      };
+      utterance.onend = () => finish("done");
+      utterance.onerror = event => finish("error","音声を再生できませんでした（"+(event.error || "unknown")+"）。音量や音声設定をご確認ください。");
+      speechTimer = setTimeout(timeout,5000);
+      if(synth.paused) synth.resume();
+      synth.speak(utterance);
+    }catch(error){
+      clearTimeout(speechTimer);
+      activeSpeech = null;
+      audioState("error","音声を再生できませんでした。端末の音声設定をご確認ください。");
+    }
   }
 
   function reviewPhrase(){

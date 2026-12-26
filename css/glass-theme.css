@@ -403,3 +403,11 @@ select option{background:#27245b;color:#fff}
 @media(prefers-reduced-motion:reduce){
   body::before,body::after{animation:none !important}
 }
+
+/* HOME CA English audio only */
+#dailyPhraseSpeak{background:linear-gradient(135deg,#2455d9,#087eaf)!important;color:#fff!important;min-height:48px;}
+#dailyPhraseSpeak[data-audio-state="playing"]{background:#047857!important;}
+#dailyPhraseSpeak[data-audio-state="error"]{background:#9f1239!important;}
+#dailyPhraseSpeak:focus-visible{outline:3px solid #fff;outline-offset:3px;}
+#dailyPhraseAudioStatus{grid-column:1/-1;margin:0;color:#fff;font-size:13px;}
+#dailyPhraseAudioStatus[hidden]{display:none!important;}
