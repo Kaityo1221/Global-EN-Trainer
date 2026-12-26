@@ -1,4 +1,4 @@
-@import url('./glass-theme.css?v=1');
+/* Glass theme is loaded once by script.js after foundation styles. */
 
 :root{
   --get-bg-top:#fff8ef;
@@ -30,8 +30,8 @@ html{
 
 body.get-app{
   min-height:100dvh;
-  padding-top:calc(var(--get-topbar-height) + var(--get-safe-top) + 16px);
-  padding-bottom:calc(var(--get-bottom-nav-height) + var(--get-safe-bottom) + 28px);
+  padding-top:calc(var(--get-topbar-height) + var(--get-safe-top) + 26px);
+  padding-bottom:calc(var(--get-bottom-nav-height) + var(--get-safe-bottom) + 44px);
   overscroll-behavior-y:none;
   -webkit-tap-highlight-color:transparent;
 }
