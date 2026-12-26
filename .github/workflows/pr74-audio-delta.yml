@@ -1,0 +1,77 @@
+name: GET PR74 audio delta
+on:
+  push:
+    branches: [fix/get-audio-phase2-20261226]
+permissions:
+  contents: read
+jobs:
+  audio:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright==1.51.0
+      - run: python -m playwright install --with-deps chromium
+      - name: T01-T11 audio only
+        run: |
+          python -m http.server 8765 --bind 127.0.0.1 &
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright
+          import time
+          time.sleep(1)
+          with sync_playwright() as p:
+              browser=p.chromium.launch()
+              page=browser.new_page(viewport={'width':393,'height':852},is_mobile=True,has_touch=True,service_workers='block')
+              page.route('**/*',lambda r:r.continue_() if r.request.url.startswith('http://127.0.0.1:8765/') else r.abort())
+              page.add_init_script("""() => {
+                window.calls=[];
+                window.voices=[{lang:'en-GB'},{lang:'en-US'}];
+                window.mockSynth={paused:false,getVoices:()=>window.voices,speak:u=>window.calls.push(u),cancel:()=>{},resume:()=>{}};
+                Object.defineProperty(window,'speechSynthesis',{configurable:true,value:window.mockSynth});
+                window.SpeechSynthesisUtterance=class {constructor(text){this.text=text}};
+                localStorage.setItem('getAppSettings',JSON.stringify({speechRate:1.2}));
+              }""")
+              page.goto('http://127.0.0.1:8765/index.html')
+              page.locator('.daily-dashboard.is-ready').wait_for()
+              for _ in range(3):
+                  page.locator('.daily-answer-button').first.click()
+                  page.locator('#dailyQuizNext').click()
+              b=page.locator('#dailyPhraseSpeak')
+              b.wait_for()
+              page.wait_for_function("Array.from(document.styleSheets).some(s=>s.href && s.href.includes('glass-theme.css'))")
+              failures=[]
+              def check(id,condition):
+                  print(id,'PASS' if condition else 'FAIL',flush=True)
+                  if not condition: failures.append(id)
+              b.click()
+              check('T01',page.evaluate('calls.length===1'))
+              check('T02',page.evaluate("calls[0].text===document.querySelector('#dailyPhraseEn').textContent"))
+              voice=page.evaluate("calls[0].voice.lang==='en-US'")
+              check('T04',page.evaluate('calls[0].rate===1.2'))
+              page.evaluate('calls[0].onstart()')
+              check('T05',b.get_attribute('data-audio-state')=='playing')
+              page.evaluate("document.querySelector('#dailyPhraseSpeak').dispatchEvent(new Event('click'))")
+              check('T07',page.evaluate('calls.length===1'))
+              page.evaluate('calls[0].onend()')
+              check('T06',b.is_enabled() and b.get_attribute('data-audio-state')=='done')
+              page.evaluate('window.voices=[]')
+              b.click()
+              check('T03',voice and page.evaluate("calls[1].lang==='en-US' && !calls[1].voice"))
+              page.evaluate("calls[1].onerror({error:'audio-busy'})")
+              check('T09',b.is_enabled() and 'audio-busy' in page.locator('#dailyPhraseAudioStatus').inner_text())
+              page.evaluate("Object.defineProperty(window,'speechSynthesis',{configurable:true,value:undefined})")
+              b.click()
+              check('T08',b.is_enabled() and '利用できません' in page.locator('#dailyPhraseAudioStatus').inner_text())
+              page.evaluate("Object.defineProperty(window,'speechSynthesis',{configurable:true,value:window.mockSynth})")
+              b.click()
+              page.wait_for_function("document.querySelector('#dailyPhraseSpeak').dataset.audioState==='error'",timeout=8000)
+              check('T10',b.is_enabled() and '応答がありません' in page.locator('#dailyPhraseAudioStatus').inner_text())
+              b.click()
+              page.evaluate('calls[calls.length-1].onend()')
+              check('T11',page.evaluate("""() => {const b=document.querySelector('#dailyPhraseSpeak'),s=getComputedStyle(b);return s.backgroundImage.includes('36, 85, 217') && s.color==='rgb(255, 255, 255)' && b.getBoundingClientRect().height>=48}"""))
+              browser.close()
+              assert not failures,failures
+          PY
