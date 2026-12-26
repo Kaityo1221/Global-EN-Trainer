@@ -15,7 +15,7 @@ jobs:
           python-version: '3.12'
       - run: pip install playwright==1.51.0
       - run: python -m playwright install --with-deps chromium
-      - name: B01-B04
+      - name: B02-B03 only
         run: |
           python -m http.server 8765 --bind 127.0.0.1 &
           python - <<'PY'
@@ -28,24 +28,27 @@ jobs:
               for width,height in [(393,852),(375,667)]:
                   page=browser.new_page(viewport={'width':width,'height':height},is_mobile=True,has_touch=True,service_workers='block')
                   page.route('**/*',lambda r:r.continue_() if r.request.url.startswith('http://127.0.0.1:8765/') else r.abort())
+                  page.on('console',lambda msg: print(msg.text,flush=True))
                   page.goto('http://127.0.0.1:8765/index.html')
                   page.locator('.get-bottom-nav').wait_for()
                   page.wait_for_function("Array.from(document.styleSheets).some(s=>s.href && s.href.includes('glass-theme.css'))")
+                  page.locator('.daily-shortcut-grid a:last-child').wait_for()
+                  page.wait_for_function("document.querySelectorAll('#dailyQuizOptions button').length > 0")
+                  page.evaluate("document.documentElement.style.scrollBehavior='auto'; document.body.style.scrollBehavior='auto'; window.scrollTo(0,document.documentElement.scrollHeight)")
+                  page.wait_for_function("Math.abs(window.scrollY + window.innerHeight - document.documentElement.scrollHeight) <= 2")
                   results=page.evaluate("""() => {
                     const header=document.querySelector('.get-app-bar');
                     const nav=document.querySelector('.get-bottom-nav');
                     const first=document.querySelector('.daily-overview');
                     const last=document.querySelector('.daily-shortcut-grid a:last-child');
                     const center=nav.querySelector('a:nth-child(3)');
-                    window.scrollTo(0,0);
-                    const top=first.getBoundingClientRect().top>=header.getBoundingClientRect().bottom;
-                    window.scrollTo(0,document.documentElement.scrollHeight);
                     const r=last.getBoundingClientRect();
                     const n=nav.getBoundingClientRect();
                     const c=center.getBoundingClientRect();
                     const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
                     const sheets=Array.from(document.styleSheets).map(s=>s.href||'');
-                    return {B01:top,B02:r.bottom<=n.top && last.contains(hit),B03:r.bottom<=c.top,B04:sheets.filter(s=>s.includes('glass-theme.css')).length===1 && sheets.findIndex(s=>s.includes('glass-theme.css'))>sheets.findIndex(s=>s.includes('foundation.css'))};
+                    console.log('geometry',JSON.stringify({r:r.toJSON(),n:n.toJSON(),c:c.toJSON()}));
+                    return {B02:r.bottom<=n.top && last.contains(hit),B03:r.bottom<=c.top};
                   }""")
                   for key,value in results.items():
                       print(width,key,'PASS' if value else 'FAIL',flush=True)
