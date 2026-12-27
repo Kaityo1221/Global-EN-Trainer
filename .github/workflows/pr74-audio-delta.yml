@@ -26,16 +26,17 @@ jobs:
               browser=p.chromium.launch()
               page=browser.new_page(viewport={'width':393,'height':852},is_mobile=True,has_touch=True,service_workers='block')
               page.route('**/*',lambda r:r.continue_() if r.request.url.startswith('http://127.0.0.1:8765/') else r.abort())
-              page.add_init_script("""() => {
+              page.add_init_script("""(() => {
                 window.calls=[];
                 window.voices=[{lang:'en-GB'},{lang:'en-US'}];
                 window.mockSynth={paused:false,getVoices:()=>window.voices,speak:u=>window.calls.push(u),cancel:()=>{},resume:()=>{}};
                 Object.defineProperty(window,'speechSynthesis',{configurable:true,value:window.mockSynth});
                 window.SpeechSynthesisUtterance=class {constructor(text){this.text=text}};
                 localStorage.setItem('getAppSettings',JSON.stringify({speechRate:1.2}));
-              }""")
+              })()""")
               page.goto('http://127.0.0.1:8765/index.html')
               page.locator('.daily-dashboard.is-ready').wait_for()
+              assert page.evaluate('Array.isArray(window.calls) && window.speechSynthesis === window.mockSynth'), 'Mock initialization failed'
               for _ in range(3):
                   page.locator('.daily-answer-button').first.click()
                   page.locator('#dailyQuizNext').click()
